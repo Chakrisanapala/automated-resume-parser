@@ -1,0 +1,44 @@
+[
+  {
+    "id": "bench_da_1",
+    "role": "Junior Data Analyst",
+    "text": "Aarav Sharma\naarav.sharma@example.com | +91 98765 43210 | linkedin.com/in/aarav-sharma\nSummary: Data Analyst with 2 years of experience in ETL, A/B Testing, and BI dashboards.\nSkills: Python, SQL, Pandas, NumPy, Tableau, Power BI, Excel, PostgreSQL, Hypothesis Testing\nExperience:\nData Analyst | RetailCorp | Jan 2023 - Dec 2024\nEducation:\nB.Tech in Artificial Intelligence and Data Science",
+    "expected_skills": ["Python", "SQL", "Pandas", "NumPy", "Tableau", "Power BI", "Excel", "PostgreSQL", "A/B Testing", "Hypothesis Testing", "ETL"],
+    "expected_min_exp_years": 1.8
+  },
+  {
+    "id": "bench_da_2",
+    "role": "Junior Data Analyst",
+    "text": "Priya Nair\npriya.nair@example.com\nSummary: Entry-level B.Sc Data Science graduate.\nSkills: Python, SQL, Pandas, Matplotlib, Seaborn, Excel, SQLite\nEducation:\nB.Sc in Statistics",
+    "expected_skills": ["Python", "SQL", "Pandas", "Matplotlib", "Seaborn", "Excel", "SQLite"],
+    "expected_min_exp_years": 0.0
+  },
+  {
+    "id": "bench_ml_1",
+    "role": "AI / ML Engineer",
+    "text": "Rohan Verma\nrohan.verma@example.com | github.com/rohanv\nSummary: AI Engineer with 2.5 years of experience building NLP and RAG pipelines.\nSkills: Python, PyTorch, scikit-learn, NLP, Transformers, Hugging Face, RAG, LLM, FastAPI, Docker, Git, Pytest, SHAP\nExperience:\nML Engineer | FinTech Labs | Jun 2022 - Dec 2024\nEducation:\nM.Tech in Computer Science",
+    "expected_skills": ["Python", "PyTorch", "scikit-learn", "NLP", "Transformers", "Hugging Face", "RAG", "LLM", "FastAPI", "Docker", "Git", "Pytest", "SHAP"],
+    "expected_min_exp_years": 2.4
+  },
+  {
+    "id": "bench_ml_2",
+    "role": "AI / ML Engineer",
+    "text": "Sneha Iyer\nsneha.iyer@example.com\nSkills: Python, TensorFlow, Keras, OpenCV, Pandas, NumPy, FastAPI, Git\nExperience:\nAI Intern | VisionAI | Jan 2024 - Jun 2024\nEducation:\nB.Tech in Computer Science",
+    "expected_skills": ["Python", "TensorFlow", "Keras", "OpenCV", "Pandas", "NumPy", "FastAPI", "Git"],
+    "expected_min_exp_years": 0.4
+  },
+  {
+    "id": "bench_fs_1",
+    "role": "Full-Stack Python & React Engineer",
+    "text": "Karthik Reddy\nkarthik.r@example.com\nSkills: Python, FastAPI, TypeScript, React, Tailwind CSS, PostgreSQL, REST API, Docker, GitHub Actions, CI/CD, Node.js, C++\nExperience:\nSoftware Engineer | CloudSys | Mar 2022 - Mar 2025\nEducation:\nB.E. in Information Technology",
+    "expected_skills": ["Python", "FastAPI", "TypeScript", "React", "Tailwind CSS", "PostgreSQL", "REST API", "Docker", "GitHub Actions", "CI/CD", "Node.js", "C++"],
+    "expected_min_exp_years": 2.9
+  },
+  {
+    "id": "bench_fs_2",
+    "role": "Full-Stack Python & React Engineer",
+    "text": "Meera Joshi\nmeera.j@example.com\nSkills: JavaScript, React, HTML, CSS, Node.js, Express, MongoDB, Git, Agile\nExperience:\nFrontend Developer | WebCraft | Jan 2023 - Jan 2024\nEducation:\nBCA",
+    "expected_skills": ["JavaScript", "React", "HTML", "CSS", "Node.js", "Express", "MongoDB", "Git", "Agile"],
+    "expected_min_exp_years": 0.9
+  }
+]
