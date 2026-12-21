@@ -13,7 +13,7 @@ def test_symbol_and_alias_skill_extraction():
     skills, by_cat = extract_skills_with_categories(text)
     for expected in ("C++", "C#", "Node.js", "scikit-learn", "PostgreSQL", "Power BI", "CI/CD"):
         assert expected in skills, f"Missing {expected} in {skills}"
-    assert "Languages" in by_cat
+    assert "Software Engineering" in by_cat
     assert "AI & Machine Learning" in by_cat
 
 

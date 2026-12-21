@@ -93,6 +93,11 @@ def init_db(db_path: Path | None = None) -> None:
             CREATE INDEX IF NOT EXISTS idx_candidate_skills_name ON candidate_skills(skill_name);
             CREATE INDEX IF NOT EXISTS idx_candidates_exp ON candidates(experience_years);
 
+            CREATE TABLE IF NOT EXISTS skills (
+                skill_name TEXT PRIMARY KEY,
+                category TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS job_descriptions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL UNIQUE,
@@ -100,8 +105,41 @@ def init_db(db_path: Path | None = None) -> None:
                 description TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS job_requirements (
+                jd_id INTEGER NOT NULL,
+                skill_name TEXT NOT NULL,
+                requirement_type TEXT NOT NULL CHECK(requirement_type IN ('mandatory', 'preferred')),
+                PRIMARY KEY (jd_id, skill_name),
+                FOREIGN KEY (jd_id) REFERENCES job_descriptions(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS match_evaluations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                candidate_id INTEGER NOT NULL,
+                jd_title TEXT NOT NULL,
+                overall_score REAL NOT NULL,
+                skill_coverage_pct REAL NOT NULL,
+                semantic_relevance_pct REAL NOT NULL,
+                evaluated_at TEXT NOT NULL,
+                FOREIGN KEY (candidate_id) REFERENCES candidates(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS processing_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL,
+                file_ext TEXT NOT NULL,
+                status TEXT NOT NULL,
+                latency_ms REAL NOT NULL,
+                word_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
             """
         )
+
+        # Populate normalized skills table
+        for sk, cat in SKILL_TO_CATEGORY.items():
+            conn.execute("INSERT OR IGNORE INTO skills (skill_name, category) VALUES (?, ?)", (sk, cat))
 
         existing = conn.execute("SELECT COUNT(*) FROM job_descriptions").fetchone()[0]
         if existing == 0:
@@ -229,11 +267,81 @@ def get_candidate(candidate_id: int, privacy_mode: bool = False, db_path: Path |
     return mask_pii(rec) if privacy_mode else rec
 
 
+def record_processing_event(filename: str, file_ext: str, status: str, latency_ms: float, word_count: int = 0, db_path: Path | None = None) -> None:
+    """Log resume parsing latency and success/failure telemetry."""
+    init_db(db_path)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn(db_path) as conn:
+        conn.execute(
+            "INSERT INTO processing_events (filename, file_ext, status, latency_ms, word_count, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (filename, file_ext, status, round(float(latency_ms), 2), int(word_count), now),
+        )
+
+
+def save_match_evaluation(candidate_id: int, jd_title: str, overall_score: float, skill_cov: float, semantic_rel: float, db_path: Path | None = None) -> None:
+    """Persist match evaluation summary for SQL & analytics."""
+    init_db(db_path)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn(db_path) as conn:
+        conn.execute(
+            "INSERT INTO match_evaluations (candidate_id, jd_title, overall_score, skill_coverage_pct, semantic_relevance_pct, evaluated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (candidate_id, jd_title, float(overall_score), float(skill_cov), float(semantic_rel), now),
+        )
+
+
+def update_candidate(candidate_id: int, updates: dict[str, Any], db_path: Path | None = None) -> dict[str, Any] | None:
+    """Allow human review and correction of extracted candidate fields."""
+    existing = get_candidate(candidate_id, db_path=db_path)
+    if existing is None:
+        return None
+    name = updates.get("name", existing["name"])
+    email = updates.get("email", existing["email"])
+    phone = updates.get("phone", existing["phone"])
+    linkedin = updates.get("linkedin", existing["linkedin"])
+    github = updates.get("github", existing["github"])
+    skills = list(updates.get("skills", existing["skills"]))
+    education = list(updates.get("education", existing["education"]))
+    exp_years = float(updates.get("experience_years", existing["experience_years"]))
+    exp_label = updates.get("experience", f"{round(exp_years, 1)} years" if exp_years > 0 else existing["experience"])
+
+    with get_conn(db_path) as conn:
+        conn.execute(
+            """
+            UPDATE candidates SET
+                candidate_name = ?, email = ?, phone = ?, linkedin = ?, github = ?,
+                skills_json = ?, education_json = ?, experience_years = ?, experience_label = ?
+            WHERE id = ?
+            """,
+            (name, email, phone, linkedin, github, json.dumps(skills), json.dumps(education), exp_years, exp_label, candidate_id),
+        )
+        conn.execute("DELETE FROM candidate_skills WHERE candidate_id = ?", (candidate_id,))
+        for sk in skills:
+            cat = SKILL_TO_CATEGORY.get(sk, "Other")
+            conn.execute("INSERT OR IGNORE INTO candidate_skills (candidate_id, skill_name, category) VALUES (?, ?, ?)", (candidate_id, sk, cat))
+    return get_candidate(candidate_id, db_path=db_path)
+
+
 def delete_candidate(candidate_id: int, db_path: Path | None = None) -> bool:
     """Delete a candidate record."""
     init_db(db_path)
     with get_conn(db_path) as conn:
         cur = conn.execute("DELETE FROM candidates WHERE id = ?", (candidate_id,))
+        return cur.rowcount > 0
+
+
+def clear_all_candidates(db_path: Path | None = None) -> int:
+    """Delete all candidate records for privacy cleanup."""
+    init_db(db_path)
+    with get_conn(db_path) as conn:
+        cur = conn.execute("DELETE FROM candidates")
+        return cur.rowcount
+
+
+def delete_job_description(jd_id: int, db_path: Path | None = None) -> bool:
+    """Delete a saved job description."""
+    init_db(db_path)
+    with get_conn(db_path) as conn:
+        cur = conn.execute("DELETE FROM job_descriptions WHERE id = ?", (jd_id,))
         return cur.rowcount > 0
 
 
@@ -301,13 +409,40 @@ def compute_talent_analytics(db_path: Path | None = None) -> dict[str, Any]:
         else:
             exp_bands["5+ yrs"] += 1
 
+    jds = list_job_descriptions(db_path=db_path)
+    jd_skill_counter: Counter[str] = Counter()
+    from backend.app.nlp.jd_analyzer import analyze_job_description
+
+    for jd in jds:
+        jd_struct = analyze_job_description(jd["title"], jd["description"], jd["min_experience_years"])
+        for sk in jd_struct["all_skills"]:
+            jd_skill_counter[sk] += 1
+
+    with get_conn(db_path) as conn:
+        ev_rows = conn.execute("SELECT status, latency_ms FROM processing_events").fetchall()
+    ev_total = len(ev_rows)
+    ev_ok = sum(1 for r in ev_rows if r["status"] == "success")
+    parse_rate = round((ev_ok / ev_total) * 100.0, 1) if ev_total else 100.0
+    avg_latency = round(sum(float(r["latency_ms"]) for r in ev_rows) / ev_total, 2) if ev_total else 0.0
+
+    supply_demand = []
+    for sk, dem_cnt in jd_skill_counter.most_common(12):
+        sup_cnt = skill_counter.get(sk, 0)
+        supply_demand.append({"skill": sk, "jd_demand": dem_cnt, "candidate_supply": sup_cnt, "gap": max(0, dem_cnt - sup_cnt)})
+
     return {
         "total_candidates": total,
+        "total_job_descriptions": len(jds),
+        "parsing_success_rate_pct": parse_rate,
+        "avg_processing_ms": avg_latency,
         "avg_skills_per_candidate": round(sum(len(c["skills"]) for c in cands) / total, 1),
         "avg_experience_years": round(sum(c["experience_years"] for c in cands) / total, 1),
         "unique_skills_count": len(skill_counter),
         "top_skills": [{"skill": k, "count": v} for k, v in skill_counter.most_common(15)],
+        "most_requested_skills": [{"skill": k, "count": v} for k, v in jd_skill_counter.most_common(12)],
+        "skill_supply_demand_gaps": supply_demand,
         "category_distribution": [{"category": k, "mentions": v} for k, v in cat_counter.most_common()],
         "experience_distribution": [{"band": k, "candidates": v} for k, v in exp_bands.items()],
         "education_distribution": [{"degree": k, "count": v} for k, v in edu_counter.most_common()],
+        "population_note": f"Analytics reflect the {total} uploaded/parsed resume(s) and {len(jds)} saved JD(s) in TalentIQ, not the entire job market.",
     }

@@ -11,7 +11,7 @@ import docx
 import pdfplumber
 from dateutil import parser as date_parser
 
-from backend.app.nlp.taxonomy import extract_skills_with_categories
+from backend.app.nlp.taxonomy import SKILL_TO_CATEGORY, extract_skills_with_context
 
 SECTION_HEADERS = {
     "summary": r"^(?:professional\s+summary|summary|profile|objective|about\s+me)\b",
@@ -186,24 +186,72 @@ def extract_experience_years(text: str, sections: dict[str, str]) -> tuple[float
 
 
 def parse_resume_text(text: str, filename: str = "pasted_resume.txt") -> dict[str, Any]:
-    """Parse raw resume text into structured candidate fields and taxonomy skills."""
+    """Parse raw resume text into structured candidate fields, evidence, and confidence scores."""
     sections = split_sections(text)
-    skills, skills_by_category = extract_skills_with_categories(text)
+    skill_ctx = extract_skills_with_context(text)
+    skills = skill_ctx["skills"]
+    skills_by_category = skill_ctx["by_category"]
     exp_years, exp_label = extract_experience_years(text, sections)
+
+    name = extract_name(text)
+    email = extract_email(text)
+    phone = extract_phone(text)
+    linkedin = extract_linkedin(text)
+    github = extract_github(text)
+    education = extract_education(text)
+
+    proj_lines = [ln.strip() for ln in sections.get("projects", "").splitlines() if ln.strip()][:8]
+    cert_lines = [ln.strip() for ln in sections.get("certifications", "").splitlines() if ln.strip()][:8]
+    exp_lines = [ln.strip() for ln in sections.get("experience", "").splitlines() if ln.strip()]
+    internships = [ln for ln in exp_lines if re.search(r"\bintern\b|\binternship\b", ln, re.I)][:5]
+    achievements = [
+        ln.strip()
+        for ln in text.splitlines()
+        if re.search(r"\b(award|winner|finalist|hackathon|rank|scholarship|published|patent|honors?)\b", ln, re.I)
+    ][:6]
+
+    programming_languages = [s for s in skills if s in {
+        "Python", "SQL", "Java", "JavaScript", "TypeScript", "C++", "C#", "C", "Go", "Rust", "R", "Scala", "PHP", "Kotlin", "Swift",
+    }]
+    soft_skills = skills_by_category.get("Soft Skills & Practices", [])
+    tools_frameworks = [
+        s for s in skills
+        if SKILL_TO_CATEGORY.get(s) in ("Data Analytics", "Database Engineering", "AI & Machine Learning", "Cloud Computing", "DevOps")
+    ]
+
+    field_confidence = {
+        "name": 0.90 if name != "Not found" and len(name.split()) >= 2 else (0.55 if name != "Not found" else 0.0),
+        "email": 0.98 if email != "Not found" else 0.0,
+        "phone": 0.92 if phone != "Not found" else 0.0,
+        "skills": round(min(0.96, 0.50 + 0.04 * len(skills)), 2) if skills else 0.0,
+        "education": 0.90 if education != ["Not specified"] else 0.0,
+        "experience": 0.85 if exp_years > 0 else (0.65 if exp_label == "Fresher / Entry Level" else 0.25),
+    }
 
     return {
         "filename": filename,
-        "name": extract_name(text),
-        "email": extract_email(text),
-        "phone": extract_phone(text),
-        "linkedin": extract_linkedin(text),
-        "github": extract_github(text),
+        "name": name,
+        "email": email,
+        "phone": phone,
+        "linkedin": linkedin,
+        "github": github,
         "skills": skills,
         "skills_by_category": skills_by_category,
-        "education": extract_education(text),
+        "programming_languages": programming_languages,
+        "tools_frameworks": tools_frameworks,
+        "soft_skills": soft_skills,
+        "education": education,
         "experience_years": exp_years,
         "experience": exp_label,
+        "projects": proj_lines,
+        "certifications": cert_lines,
+        "internships": internships,
+        "achievements": achievements,
+        "sections": sections,
         "sections_detected": sorted(sections.keys()),
+        "evidence_snippets": skill_ctx["evidence"],
+        "context_notes": skill_ctx["context_notes"],
+        "field_confidence": field_confidence,
         "word_count": len(text.split()),
         "raw_text": text[:6000],
     }
