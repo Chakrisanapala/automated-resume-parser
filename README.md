@@ -1,122 +1,85 @@
-# 📄 ResumeIQ — Automated Resume Parser
+# TalentIQ — Intelligent Resume Analytics & Explainable JD Matching Platform
 
-An intelligent resume parsing system built with Python and Flask that extracts key candidate information from PDF and DOCX resumes and stores it in a searchable SQLite database.
-
----
-
-## 🚀 Features
-
-- **Multi-format Support**: Parse PDF (via pdfplumber) and DOCX (via python-docx) resumes
-- **Smart Extraction**: Automatically extracts:
-  - Candidate Name, Email, Phone
-  - LinkedIn & GitHub profiles
-  - 50+ technical skills across languages, frameworks, and databases
-  - Education degrees and qualifications
-  - Years of experience
-- **SQLite Database**: All parsed candidates stored in a structured, searchable DB
-- **Search**: Filter candidates by name, skill, or email instantly
-- **Modern UI**: Drag-and-drop upload, real-time results, beautiful dark interface
+> An end-to-end NLP resume parsing, skill-gap analysis, and candidate analytics platform built with **FastAPI**, **SQLite**, **Scikit-learn**, and **React + TypeScript**.
 
 ---
 
-## 🛠️ Tech Stack
+## Problem Statement
 
-| Layer | Technology |
-|-------|-----------|
-| Backend | Python 3.10+, Flask |
-| PDF Parsing | pdfplumber |
-| DOCX Parsing | python-docx |
-| NLP/Extraction | Regex-based (no external API needed) |
-| Database | SQLite |
-| Frontend | Vanilla HTML/CSS/JS |
+Recruiters and hiring teams receive hundreds of unstructured PDF and DOCX resumes, while candidates struggle to understand which specific skills they are missing for target roles. Existing lightweight parsers rely on fragile regexes (missing symbols like `C++` or `CI/CD`), lack normalized storage, and offer no transparent way to compare candidates against a Job Description without opaque black-box scoring.
+
+## Solution
+
+**TalentIQ** provides:
+1. **Multi-Format Extraction:** Parses `.pdf` (`pdfplumber`), `.docx` (`python-docx`), `.txt`, or pasted resume text into structured sections.
+2. **Boundary-Safe Skill Taxonomy & Experience Engine:** Matches `100+` categorized technical skills with alias normalization (`sklearn -> scikit-learn`, `postgres -> PostgreSQL`) and computes non-overlapping experience durations from date ranges (`Jan 2022 - Dec 2024`).
+3. **Explainable JD Matching & Skill-Gap Analysis:** Scores candidates (`0–100`) using **55% Required Skill Coverage + 30% TF-IDF Cosine Similarity + 15% Experience Alignment**—explicitly excluding personal attributes (name, email, phone, links).
+4. **Privacy-Conscious Design:** One-click **Privacy Masking** redacts PII across the candidate pool, JD rankings, and CSV/JSON exports.
+5. **Normalized SQLite Store & Talent Analytics:** Indexed `candidates`, `candidate_skills`, and `job_descriptions` tables powering skill-frequency, category coverage, and experience-band visualizations.
 
 ---
 
-## 📦 Installation & Setup
+## Architecture
 
-### 1. Clone the repository
-```bash
-git clone https://github.com/yourusername/resume-parser.git
-cd resume-parser
-```
-
-### 2. Create a virtual environment
-```bash
-python -m venv venv
-source venv/bin/activate        # On Windows: venv\Scripts\activate
-```
-
-### 3. Install dependencies
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Run the application
-```bash
-python app.py
-```
-
-### 5. Open your browser
-```
-http://localhost:5000
+```text
+automated-resume-parser/
+├── backend/app/
+│   ├── api/routes.py               # FastAPI endpoints (upload, parse, match, analytics, export)
+│   ├── core/config.py              # Settings, upload limits, allowed extensions
+│   ├── database/sqlite_store.py    # Normalized SQLite schema + parameterized queries
+│   ├── evaluation/benchmark.py     # Precision / Recall / F1 & Top-1 JD ranking benchmark
+│   └── nlp/
+│       ├── taxonomy.py             # Categorized skill taxonomy & alias normalization
+│       ├── parser.py               # PDF/DOCX extraction, interval-merged experience, PII masking
+│       └── matcher.py              # Explainable JD scoring & skill-gap engine
+├── frontend/src/                   # React 19 + TypeScript + Tailwind CSS v4 + Recharts UI
+├── evaluation/labeled_resumes.json # Curated labeled benchmark fixtures
+├── docs/                           # Interview guide & screenshots
+├── scripts/                        # Windows setup.ps1 & run_app.ps1
+├── tests/                          # Pytest unit & integration tests (PDF/DOCX upload, privacy, NLP)
+└── .github/workflows/ci.yml        # Ruff + Pytest + Vite build CI
 ```
 
 ---
 
-## 📁 Project Structure
+## Verified Benchmark Results (`evaluation/labeled_resumes.json`)
 
+Evaluated on 6 curated synthetic labeled resumes across **Junior Data Analyst**, **AI / ML Engineer**, and **Full-Stack Python & React Engineer** roles:
+
+| Metric | Observed Result |
+|---|---|
+| **Skill Extraction Precision (Micro)** | **92.3%** (`TP=60, FP=5, FN=0`) |
+| **Skill Extraction Recall (Micro)** | **100.0%** |
+| **Skill Extraction F1-Score** | **96.0%** |
+| **JD Top-1 Role Ranking Accuracy** | **100%** (`3/3` roles matched top candidate) |
+
+---
+
+## Setup & Execution (Windows)
+
+```powershell
+git clone https://github.com/Chakrisanapala/automated-resume-parser.git
+cd automated-resume-parser
+.\scripts\setup.ps1
+.\scripts\run_app.ps1
 ```
-resume_parser/
-├── app.py                  # Main Flask application
-├── requirements.txt        # Python dependencies
-├── README.md
-├── templates/
-│   └── index.html          # Frontend UI
-├── uploads/                # Uploaded resume files (auto-created)
-└── database/
-    └── resumes.db          # SQLite database (auto-created)
+Open **http://127.0.0.1:8000** and click **Load Demo Resumes** (or upload your own PDF/DOCX).
+
+---
+
+## Testing
+
+```powershell
+.\.venv\Scripts\ruff.exe check backend tests
+.\.venv\Scripts\pytest.exe -v
+cd frontend && npm run build
 ```
 
 ---
 
-## 🧠 How It Works
+## Known Limitations & Future Improvements
+- Skill extraction relies on a curated taxonomy rather than zero-shot NER for unseen niche tools.
+- Does not claim to replicate proprietary commercial ATS scoring systems.
+- Future: Add spaCy/transformer NER entity extraction for company/organization names and multi-JD batch comparison.
 
-1. User uploads a resume (PDF or DOCX) via drag-and-drop
-2. `pdfplumber` or `python-docx` extracts raw text
-3. Regex patterns extract structured fields (email, phone, name, etc.)
-4. 50+ skill keywords are matched against extracted text
-5. Results saved to SQLite via Python's built-in `sqlite3`
-6. UI displays parsed data and updates the candidate database
-
----
-
-## 📊 API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/upload` | Upload and parse a resume |
-| `GET` | `/resumes` | List all parsed resumes |
-| `GET` | `/resumes?search=python` | Search candidates |
-| `DELETE` | `/resumes/<id>` | Delete a candidate |
-
----
-
-## 📸 Screenshots
-
-> Upload a PDF → Instantly see extracted Name, Email, Skills, Education
-
----
-
-## 🤝 Contributing
-
-Pull requests welcome! For major changes, open an issue first.
-
----
-
-## 📝 License
-
-MIT License — free for personal and commercial use.
-
----
-
-*Built as part of the 1-Month Python Developer Internship at Codec Technologies*
+See [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) for architecture talking points.
